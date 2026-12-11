@@ -1,0 +1,138 @@
+import @os, @path, @runtime
+import "../src/utils"
+import "../src/manifest"
+
+
+#[discard]
+fn command_line() -> utils.CommandLineResult {
+    mut result utils.CommandLineResult
+
+    println("Finding Grayscale installation...")
+    if !verify_gray_installed(){
+       result.err = error(.GRAYSCALE_NOT_INSTALLED, "Could not find valid Grayscale programming language installation")
+       return result
+    }
+    system("clear")
+    println("Grayscale install found!")
+
+    as_long_as result.err == nil{
+        mut arguments = os.args()
+        result.err = verify_argument_len(arguments)
+        result.err = verify_valid_command(arguments[1])
+
+        //Exclusively working with manifests
+        if expects_manifest(arguments[2]){
+            if has_valid_manifest_run_flag(arguments[3]){ //TODO: THis logic is still expecting CLI flags but for now only hardcoded info in manifest is working
+                println("Valid Gravy manifest set")
+                m = manifest.load_from_manifest()
+                result.err = manifest.execute_from_manifest(m)
+                return result
+            } otherwise {
+                result.err = error(.MISSING_OR_INVALID_MANIFEST_RUN_FLAG, "Missing or invalid manifest run flag");return result
+            }
+            return result
+        }
+
+        //Non manifest projects
+        if !utils.typecheck_preflight_passed(arguments[2]){
+            result.err = error(.TYPECHECK_PREFLIGHT_FAILED, "Failed to typecheck provided file ${arguments[2]}");return result
+        }
+
+        mut providedCommand = set_command(arguments[1])
+        mut providedPath = arguments[2]
+        mut p utils.Program = utils.Program{filePath: providedPath, isTypechecked: true, command: providedCommand}
+
+
+        mut exeErr = execute_command(p)
+        if exeErr != nil {result.err = exeErr}
+
+        break
+    }
+
+    return result
+}
+
+fn verify_argument_len(arguments [string]) -> Error {
+    if len(arguments) > utils.MAX_ARG_COUNT {
+        return error(.TOO_MANY_ARGS,"Too many arguments provided, please try again")
+    } or len(arguments) == utils.MIN_ARG_COUNT {
+        return error(.TOO_FEW_ARGS,"Too few arguments provided, please try again")
+    }
+
+    return nil
+}
+
+fn verify_valid_command(command string) -> Error {
+    if command !in utils.VALID_COMMANDS {
+        println("Invalid command: ${command} provided")
+        return error(.INVAID_COMMAND, "Invalid command: `${command}` provided")
+    }
+
+    return nil
+}
+
+fn set_command(&c string) -> utils.Command{
+    mut command utils.Command
+    if c == "run"{command = .RUN}
+    if c == "build"{command = .BUILD}
+    if c == "watch"{command = .WATCH}
+
+    return command
+}
+
+fn expects_manifest(argument string) -> bool {
+    if argument == utils.MANIFEST_FLAG {return true}
+    return false
+}
+
+fn has_valid_manifest_run_flag(argument string) -> bool {
+    if argument in utils.VALID_MANIFEST_RUN_ARGS{
+        return true
+    }
+
+    return false
+}
+
+fn verify_file_extension(providedPath string) -> bool{
+    mut ext = path.file_extension(providedPath)
+    if ext in utils.VALID_GRAY_EXT{
+        return true
+    }
+
+    println("Invalid file provided. Please provide a file ending in: ")
+    for_each e in utils.VALID_GRAY_EXT {
+        println(e)
+    }
+
+    return false
+}
+
+fn verify_gray_installed() -> bool{
+    if system("gray") != 0 {
+        return false
+    }
+    return true
+}
+
+fn execute_command(&p utils.Program) -> Error{
+    mut res i64 = 0
+    mut err Error = nil
+    mut errString = "Unable to run ${p.command} on ${p.filePath} "
+    #strict
+    when p.command {
+        is .RUN{
+            res = system("gray ${p.filePath}")
+            if res != 0 {err = error(.UNABLE_TO_RUN, errString)}
+        }
+        is .BUILD{
+            res = system("gray build ${p.filePath}")
+            if res != 0 {err = error(.UNABLE_TO_BUILD, errString)}
+        }
+        is .WATCH{
+            res = system("gray watch ${p.filePath}")
+            if res != 0 {err = error(.UNABLE_TO_WATCH, errString)}
+        }
+    }
+
+    return err
+}

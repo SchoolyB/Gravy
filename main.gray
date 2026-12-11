@@ -1,0 +1,11 @@
+//import @os, @path, @threads
+import "./src/utils"
+import "./src/manifest"
+import "./cli/cli"
+
+fn main(){
+//manifest.create_manifest_file()
+ println("Author: Marshall A Burns")
+ println("Gravy: A Grayscale build and run toolchain ")
+ mut err = cli.command_line()
+}

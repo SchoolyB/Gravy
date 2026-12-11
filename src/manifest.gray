@@ -1,0 +1,210 @@
+import @io, @arrays, @strings, @path, @threads, @os, @time, @runtime
+import "./utils"
+
+#[discard]
+fn create_manifest_file() -> Error {
+    io.write_file(utils.MANIFEST_FILE_PATH, utils.HEADER) or_return
+    return append_manifest_keys_to_file()
+}
+
+fn append_manifest_keys_to_file() -> Error {
+    for_each k in utils.MANIFEST_KEYS {
+        io.append_file(utils.MANIFEST_FILE_PATH, "${k}\t\n") or_return
+    }
+    return nil
+}
+
+//The following 3 functions are only useful if writing to Manifest file from CLI
+fn add_programs_to_manifest(&m utils.Manifest, programs [utils.Program]) -> utils.Manifest {
+    for_each p in programs{
+        arrays.append(m.programsList, p)
+    }
+    return m
+}
+
+fn add_run_type(&m utils.Manifest, rT utils.RunType) -> utils.Manifest{
+    m.runType = rT
+    return m
+}
+
+fn assemble_manifest(programs [utils.Program], rT utils.RunType, comm string) -> utils.Manifest{
+    mut m = new(utils.Manifest)^
+
+    m = add_programs_to_manifest(m, programs)
+    m = add_run_type(m, rT)
+    m.command = comm
+
+    return m
+}
+
+fn load_from_manifest() -> utils.Manifest {
+    mut commandValue, _ = get_keys_value("COMMAND:")
+    mut runTypeValue, _ = get_keys_value("RUN_TYPE:")
+    mut programString, _ = get_keys_value("PROGRAMS:")
+
+    mut programSplit = strings.split(programString, ",")
+    mut programsArray [utils.Program] = {}
+
+    for i in range(0, len(programSplit)){
+        mut typecheckPassed = utils.typecheck_preflight_passed(programSplit[i])
+        if typecheckPassed {
+            println("Program: '${programSplit[i]}' successfully typechecked")
+            mut program = new(utils.Program)^
+            program.isTypechecked = true
+            program.filePath = programSplit[i]
+            arrays.append(programsArray, program)
+        } otherwise {
+            return utils.Manifest{}
+        }
+    }
+
+    mut runType utils.RunType
+    when runTypeValue {
+        is "SEQUENTIAL"{runType = .SEQUENTIAL}
+        is "CONCURRENT"{runType = .CONCURRENT}
+    }
+
+    return assemble_manifest(programsArray, runType, commandValue)
+}
+
+fn run(p utils.Program) -> Error {
+    mut _, err = os.exec("gray", {strings.trim(p.filePath)})
+    if err != nil { println("failed to run ${p.filePath}"); return err }
+    return nil
+}
+
+fn build(p utils.Program) -> Error{
+    mut _, err = os.exec("gray", {"${runtime.function_name()}", strings.trim(p.filePath)})
+    if err != nil {println("failed to compile ${p.filePath}");return err}
+
+    return nil
+}
+
+//TODO: Something to look into later on. When concurrent `gray watch` is running, Literally NOTHING is shown in console. Whereas standalone `gray watch` on files prints tons of info
+fn watch(p utils.Program) -> Error{
+    mut res, err = os.exec("gray", {"${runtime.function_name()}",strings.trim(p.filePath)})
+    if err != nil { println("failed to watch ${p.filePath}"); return err}
+    println(res.stdout)
+    return nil
+}
+
+
+fn handle_sequential(m utils.Manifest, flag string = "") -> Error{
+    println("Running all files from manifest")
+    for_each p in m.programsList{
+        if system("gray ${flag} ${p.filePath}") != 0 {
+            return error(.UNABLE_TO_RUN, "Failed to ${flag} program: '${p.filePath}'")
+        }
+    }
+
+    println("Manifest execution complete on: '${len(m.programsList)}' Grayscale programs!")
+    return nil
+}
+
+fn handle_concurrent(m utils.Manifest, fnRef func) -> Error{
+    mut threadList [threads.Thread] = {}
+    for i in range(0, len(m.programsList)){
+        unsafe {
+            mut newThread = threads.spawn_arg(fnRef, m.programsList[i])
+            arrays.append(threadList, newThread)
+        }
+    }
+
+    //Only possible way I can think of handling and error in this func is if the len of the array is NOT The exact same
+    //as the passed manifests program list. Possible data corruption
+    if len(threadList) != len(m.programsList){
+        return error(.POSSIBLE_DATA_CORRUPTION, "Length of provided programs at compile time does not match at runtime")
+    }
+
+    for_each tl in threadList{
+        unsafe {
+            threads.join(tl)
+        }
+    }
+
+    return nil
+}
+
+
+fn execute_from_manifest(m utils.Manifest) -> Error {
+    mut execRes Error = nil
+    when m.command{
+        is "run"{
+            if m.runType == .SEQUENTIAL {
+                execRes = handle_sequential(m)
+            }
+            if m.runType == .CONCURRENT {
+                execRes = handle_concurrent(m, ()run)
+            }
+        }
+        is "build"{
+            if m.runType == .SEQUENTIAL {
+                execRes = handle_sequential(m, m.command)
+            }
+            if m.runType == .CONCURRENT {
+                execRes = handle_concurrent(m, ()build)
+            }
+        }
+        is "watch"{
+            if m.runType == .SEQUENTIAL {
+                execRes = error(.UNABLE_TO_WATCH, "ERROR: Unable to watch files sequentially. Please use CONCURRENT")
+            }
+            if m.runType == .CONCURRENT {
+                execRes = handle_concurrent(m, ()watch)
+            }
+        }
+    }
+
+    return nil
+}
+
+//called form CLI
+fn get_keys_value(key string) -> (string, Error) {
+    mut value string = ""
+    mut lines, err  = io.read_lines(utils.MANIFEST_FILE_PATH)
+    if err != nil {return value, error(.UNABLE_TO_GET_MANIFEST_KEYS_VALUE, "Unable to retrieve value from manifest")}
+    when key{
+        is utils.MANIFEST_KEYS[2]{ //When the key is `PROGRAMS:\t`
+            //mut programsArr [string] = {}
+            for_each line in lines {
+                if strings.starts_with(line, utils.MANIFEST_KEYS[2]){
+                    mut providedPrograms = strings.split(line, ",")
+                    for_each p in providedPrograms { //verify valid extensions
+                        mut ext = path.file_extension(p)
+                        if ext != ".gray" && ext != ".grayscale"{return "",error(.INVALID_FILE_EXTENSION_IN_MANIFEST, "File: '${p}' has invalid extension")}
+                        //arrays.append(programsArr, p)
+                    }
+                    value = strings.trim(strings.remove_prefix(line, key))
+                    break
+                }
+            }
+
+        } default { //ALL OTHER KEYS
+            for_each line in lines {
+                if strings.starts_with(line, key){
+                    value = strings.trim(strings.remove_prefix(line, key))
+                    break
+                }
+            }
+        }
+    }
+
+
+    return value, nil
+}
+
+//used for manifest operations where a main() function MUST EXIST eg: run, build, watch.. `check` does not need main function()
+fn verify_main_function_exists(file string) -> bool {
+    mut found bool = false
+    lines, err = io.read_lines(file)
+    if err != nil {return found}
+
+    for_each line in lines{
+        if strings.contains(line, "fn main()") || strings.contains(line, "do main()"){
+            found = true
+            break
+        }
+    }
+
+    return found
+}
