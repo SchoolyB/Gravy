@@ -38,9 +38,9 @@ fn assemble_manifest(programs [utils.Program], rT utils.RunType, comm string) ->
 }
 
 fn load_from_manifest() -> utils.Manifest {
-    mut commandValue, _ = get_keys_value("COMMAND:")
-    mut runTypeValue, _ = get_keys_value("RUN_TYPE:")
-    mut programString, _ = get_keys_value("PROGRAMS:")
+    mut commandValue, _ = get_key_value("COMMAND:")
+    mut runTypeValue, _ = get_key_value("RUN_TYPE:")
+    mut programString, _ = get_key_value("PROGRAMS:")
 
     mut programSplit = strings.split(programString, ",")
     mut programsArray [utils.Program] = {}
@@ -159,20 +159,18 @@ fn execute_from_manifest(m utils.Manifest) -> Error {
 }
 
 //called form CLI
-fn get_keys_value(key string) -> (string, Error) {
+fn get_key_value(key string) -> (string, Error) {
     mut value string = ""
     mut lines, err  = io.read_lines(utils.MANIFEST_FILE_PATH)
     if err != nil {return value, error(.UNABLE_TO_GET_MANIFEST_KEYS_VALUE, "Unable to retrieve value from manifest")}
     when key{
         is utils.MANIFEST_KEYS[2]{ //When the key is `PROGRAMS:\t`
-            //mut programsArr [string] = {}
             for_each line in lines {
                 if strings.starts_with(line, utils.MANIFEST_KEYS[2]){
                     mut providedPrograms = strings.split(line, ",")
                     for_each p in providedPrograms { //verify valid extensions
                         mut ext = path.file_extension(p)
                         if ext != ".gray" && ext != ".grayscale"{return "",error(.INVALID_FILE_EXTENSION_IN_MANIFEST, "File: '${p}' has invalid extension")}
-                        //arrays.append(programsArr, p)
                     }
                     value = strings.trim(strings.remove_prefix(line, key))
                     break
@@ -191,6 +189,27 @@ fn get_keys_value(key string) -> (string, Error) {
 
 
     return value, nil
+}
+
+
+fn update_value(key string, val string) -> Error {
+    mut lines, _ = io.read_lines(utils.MANIFEST_FILE_PATH)
+    for i in range(0, len(lines)) {
+        if strings.starts_with(lines[i], key){
+            foundValue = strings.trim(strings.remove_prefix(lines[i], key))
+            mut lineIndex = i
+            mut newLine = strings.remove_suffix(lines[i], foundValue)
+            newLine = "${newLine}${val}"
+            lines[i] = newLine
+
+            _ , _ = io.write_file(utils.MANIFEST_FILE_PATH, "")
+            for_each line in lines {
+                _, _ = io.append_file(utils.MANIFEST_FILE_PATH, "${line}\t\n")
+            }
+        }
+    }
+    return nil
+
 }
 
 //used for manifest operations where a main() function MUST EXIST eg: run, build, watch.. `check` does not need main function()

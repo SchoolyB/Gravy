@@ -34,9 +34,10 @@ const RunType enum {
 
 //----------------------------CLI UTILS
 const MANIFEST_FLAG string = "--manifest"
-const VALID_MANIFEST_RUN_ARGS [string, 2] = {"-s", "-c"}
+const MANIFEST_COMMAND_FLAGS [string, 3] = {"-r", "-b", "-w"}
+const MANIFEST_RUN_TYPE_FLAGS [string, 2] = {"-s", "-c"}
 const MAX_ARG_COUNT i64 = 3
-const MIN_ARG_COUNT i64 = 2
+const MIN_ARG_COUNT i64 = 1
 
 const CommandLineResult struct {
     values [string]
