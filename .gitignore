@@ -1,3 +1,6 @@
 .DS_Store
 main
-TODO.md
+# Ignore example program binaries
+foo
+bar
+baz

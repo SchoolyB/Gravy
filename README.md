@@ -20,12 +20,13 @@ Run a single file:
 ./main <command> <file.gray>
 ```
 
-Run everything listed in the manifest (`programs.manifest.gravy`):
+Execute the manifest (`programs.manifest.gravy`) as it is provided
 
 ```sh
-./main run --manifest -s   # sequentially
-./main run --manifest -c   # concurrently
+./main --manifest
 ```
+
+Provide
 
 **Commands:** `run`, `build`, `watch`
 

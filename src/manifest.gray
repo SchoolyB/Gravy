@@ -8,7 +8,7 @@ fn create_manifest_file() -> Error {
 }
 
 fn append_manifest_keys_to_file() -> Error {
-    for_each k in utils.MANIFEST_KEYS {
+    for_each k in {utils.MANIFEST_COMMAND_KEY, utils.MANIFEST_RUN_TYPE_KEY, utils.MANIFEST_PROGRAMS_KEY} {
         io.append_file(utils.MANIFEST_FILE_PATH, "${k}\t\n") or_return
     }
     return nil
@@ -38,9 +38,9 @@ fn assemble_manifest(programs [utils.Program], rT utils.RunType, comm string) ->
 }
 
 fn load_from_manifest() -> utils.Manifest {
-    mut commandValue, _ = get_key_value("COMMAND:")
-    mut runTypeValue, _ = get_key_value("RUN_TYPE:")
-    mut programString, _ = get_key_value("PROGRAMS:")
+    mut commandValue, _ = get_value_from_key("COMMAND:")
+    mut runTypeValue, _ = get_value_from_key("RUN_TYPE:")
+    mut programString, _ = get_value_from_key("PROGRAMS:")
 
     mut programSplit = strings.split(programString, ",")
     mut programsArray [utils.Program] = {}
@@ -155,18 +155,18 @@ fn execute_from_manifest(m utils.Manifest) -> Error {
         }
     }
 
-    return nil
+    return execRes
 }
 
 //called form CLI
-fn get_key_value(key string) -> (string, Error) {
+fn get_value_from_key(key string) -> (string, Error) {
     mut value string = ""
     mut lines, err  = io.read_lines(utils.MANIFEST_FILE_PATH)
     if err != nil {return value, error(.UNABLE_TO_GET_MANIFEST_KEYS_VALUE, "Unable to retrieve value from manifest")}
     when key{
-        is utils.MANIFEST_KEYS[2]{ //When the key is `PROGRAMS:\t`
+        is utils.MANIFEST_PROGRAMS_KEY{ //When the key is `PROGRAMS:\t`
             for_each line in lines {
-                if strings.starts_with(line, utils.MANIFEST_KEYS[2]){
+                if strings.starts_with(line, utils.MANIFEST_PROGRAMS_KEY){
                     mut providedPrograms = strings.split(line, ",")
                     for_each p in providedPrograms { //verify valid extensions
                         mut ext = path.file_extension(p)
@@ -186,30 +186,36 @@ fn get_key_value(key string) -> (string, Error) {
             }
         }
     }
-
-
     return value, nil
 }
 
+fn update_value(key string, newValue string) -> Error {
+    err Error = nil
+    mut lines, readErr = io.read_lines(utils.MANIFEST_FILE_PATH)
+    if readErr != nil {return readErr}
 
-fn update_value(key string, val string) -> Error {
-    mut lines, _ = io.read_lines(utils.MANIFEST_FILE_PATH)
-    for i in range(0, len(lines)) {
+
+    oldValue,  getValErr = get_value_from_key(key)
+    if getValErr != nil {return getValErr}
+
+
+    for i in range(0, len(lines)){
         if strings.starts_with(lines[i], key){
-            foundValue = strings.trim(strings.remove_prefix(lines[i], key))
             mut lineIndex = i
-            mut newLine = strings.remove_suffix(lines[i], foundValue)
-            newLine = "${newLine}${val}"
-            lines[i] = newLine
+            mut newLine = strings.remove_suffix(lines[i], oldValue)
+            lines[i] = "${newLine}${newValue}"
 
-            _ , _ = io.write_file(utils.MANIFEST_FILE_PATH, "")
+            _ , writeErr = io.write_file(utils.MANIFEST_FILE_PATH, "")
+            if writeErr != nil {return writeErr}
             for_each line in lines {
-                _, _ = io.append_file(utils.MANIFEST_FILE_PATH, "${line}\t\n")
+                _, appendErr = io.append_file(utils.MANIFEST_FILE_PATH, "${line}\n")
+                if appendErr != nil {return appendErr}
             }
+
         }
     }
-    return nil
 
+    return nil
 }
 
 //used for manifest operations where a main() function MUST EXIST eg: run, build, watch.. `check` does not need main function()

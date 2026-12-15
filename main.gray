@@ -6,6 +6,10 @@ import "./cli/cli"
 fn main(){
 //manifest.create_manifest_file()
  println("Author: Marshall A Burns")
- println("Gravy: A Grayscale build and run toolchain ")
- mut err = cli.command_line()
+ println("Gravy: A build & run toolchain for the Grayscale Programming Language ")
+ mut cliResult = cli.command_line()
+ println(cliResult)
+ if cliResult.err != nil {
+    utils.show_user_error(cliResult.err)
+ }
 }

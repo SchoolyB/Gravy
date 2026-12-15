@@ -2,5 +2,5 @@
 //Do not modify this file in any way
 
 COMMAND: run
-RUN_TYPE: CONCURRENT
+RUN_TYPE: SEQUENTIAL
 PROGRAMS: ./tests/foo.gray, ./tests/bar.grayscale, ./tests/baz.gray

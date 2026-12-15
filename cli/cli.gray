@@ -21,13 +21,13 @@ fn command_line() -> utils.CommandLineResult {
         mut argLen i64 = 0
 
         mut arguments = os.args()
-        arrays.remove_at(arguments, 0) //Remove the executable call as an arg
+        arrays.remove_at(arguments, 0) //Remove the executable call as an args array
+
 
         result.err = verify_argument_len(arguments)
         if result.err != nil {return result}
         argLen = len(arguments)
 
-        //result.err = verify_valid_command(arguments[1])
 
         //CHECK If first arg is '--manifest'
         if expects_manifest(arguments[0]){
@@ -37,40 +37,41 @@ fn command_line() -> utils.CommandLineResult {
         //Exclusively working with manifests
         as_long_as usingManifestFile {
             when argLen {
-                is 1 { //just begin work with manifest file..
+                is 1{ //just begin work with manifest file..
                     m = manifest.load_from_manifest()
                     result.err = manifest.execute_from_manifest(m)
                 }
-                is 2 { //manually setting COMMAND value via -r/-b/-w from the CLI. run/build/watch respectivley
-                    if is_valid_manifest_flag(arguments[1], utils.MANIFEST_COMMAND_FLAGS){
-                        mut commandFlag string = arguments[1]
-                        mut key = "COMMAND:"
-                        mut val, _ = manifest.get_key_value(key)
-                        when commandFlag {
-                            is "-r"{
-                                if val == "run"{
-                                    break //TODO: Handle this
-                                } otherwise{ mut _ = manifest.update_value(key, "run")}
-                            }
-                            is "-b"{
-                                if val == "build"{
-                                    break //TODO: Handle this
-                                } otherwise{ mut _ = manifest.update_value(key, "build")}
-                                }
-                            is "-w"{
-                                if val == "watch"{
-                                    break //TODO: Handle this
-                                } otherwise { mut _ = manifest.update_value(key, "watch")}
-                            }
-                        }
-                    }
+                is 2 { //manually setting COMMAND: value via -r/-b/-w from the CLI. run/build/watch respectivley
+                    result.err = verify_valid_argument(arguments[1], utils.MANIFEST_COMMAND_FLAGS)
+                    if result.err != nil {return result}
+
+                    result.err = manually_load_manifest_cli_flags(arguments, "COMMAND:")
+                    if result.err != nil {return result}
+
+                    m = manifest.load_from_manifest()
+                    result.err = manifest.execute_from_manifest(m)
                 }
-                is 3 {} //Setting runtype -c/ -s
+                is 3 { //manually setting RUN_TYPE: value via -s/-c from the CLI. Sequential or Concurrent respectivley
+                    result.err = verify_valid_argument(arguments[1], utils.MANIFEST_COMMAND_FLAGS)
+                    if result.err != nil {return result}
+
+                    result.err = verify_valid_argument(arguments[2], utils.MANIFEST_RUN_TYPE_FLAGS)
+                    if result.err != nil {return result}
+
+                    result.err = manually_load_manifest_cli_flags(arguments, "COMMAND:")
+                    if result.err != nil {return result}
+
+                    result.err = manually_load_manifest_cli_flags(arguments, "RUN_TYPE:")
+                    if result.err != nil {return result}
+
+                    m = manifest.load_from_manifest()
+                    result.err = manifest.execute_from_manifest(m)
+                }
+                default {
+                    result.err = error(.MISSING_OR_INVALID_MANIFEST_RUN_FLAG, "Missing or invalid manifest run flag");return result
+                }
             }
 
-            //otherwise {
-            //    result.err = error(.MISSING_OR_INVALID_MANIFEST_RUN_FLAG, "Missing or invalid manifest run flag");return result
-            //}
             return result
         }
 
@@ -94,10 +95,69 @@ fn command_line() -> utils.CommandLineResult {
     return result
 }
 
+fn verify_valid_argument(a string, type [string]) -> Error {
+    if a !in type {return error(.INVALID_ARGUMENTS_PROVIDED, "Invalid argument(s) provided. Please use: ${type}")}
+    return nil
+}
+
+fn manually_load_manifest_cli_flags(args [string], key string) -> Error {
+    mut err Error = nil
+    when key {
+        is "COMMAND:"{
+            if is_valid_manifest_flag(args[1], utils.MANIFEST_COMMAND_FLAGS){
+                mut commandFlag string = args[1]
+                mut currVal, _ = manifest.get_value_from_key(key)
+                when commandFlag {
+                    is "-r"{
+                        if currVal != "run"{
+                            err = manifest.update_value(key, "run")
+                        }
+                    }
+                    is "-b"{
+                        if currVal != "build"{
+                            err = manifest.update_value(key, "build")
+                        }
+                    }
+                    is "-w"{
+                        if currVal != "watch"{ //TODO: Watch may not be worth keeping.
+                            err = manifest.update_value(key, "watch")
+                        }
+                    } default {err = error(.INVALID_ARGUMENTS_PROVIDED, "Invalid argument(s) provided. Use -r/-b/-w")}
+                }
+            } otherwise {
+                err = error(.INVALID_ARGUMENTS_PROVIDED, "Invalid argument(s) provided. Use -r/-b/-w")
+            }
+        }
+
+        is "RUN_TYPE:" {
+            if is_valid_manifest_flag(args[2], utils.MANIFEST_RUN_TYPE_FLAGS){
+                mut runtTypeFlag string = args[2]
+                mut currVal, _ = manifest.get_value_from_key(key)
+                when runtTypeFlag {
+                    is "-s" {
+                        if currVal != "SEQUENTIAL" {
+                            err =  manifest.update_value(key, "SEQUENTIAL")
+                        }
+                    }
+                    is "-c" {
+                        if currVal != "CONCURRENT" {
+                            err =  manifest.update_value(key, "CONCURRENT")
+                        }
+                    } default {err = error(.INVALID_ARGUMENTS_PROVIDED, "Invalid argument(s) provided. Use -s/-c")}
+                }
+            } otherwise {
+                err = error(.INVALID_ARGUMENTS_PROVIDED, "Invalid argument(s) provided. Use -s/-c")
+            }
+        }
+    }
+
+    return err
+}
+
 fn verify_argument_len(arguments [string]) -> Error {
     if len(arguments) > utils.MAX_ARG_COUNT {
         return error(.TOO_MANY_ARGS,"Too many arguments provided, please try again")
-    } or len(arguments) == utils.MIN_ARG_COUNT {
+    } or len(arguments) < utils.MIN_ARG_COUNT {
         return error(.TOO_FEW_ARGS,"Too few arguments provided, please try again")
     }
 
