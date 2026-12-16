@@ -6,7 +6,7 @@ import "../src/manifest"
 import @arrays
 #[discard]
 fn command_line() -> utils.CommandLineResult {
-    mut result utils.CommandLineResult
+    mut result = utils.CommandLineResult{}
 
     println("Finding Grayscale installation...")
     if !verify_gray_installed(){
@@ -45,7 +45,7 @@ fn command_line() -> utils.CommandLineResult {
                     result.err = verify_valid_argument(arguments[1], utils.MANIFEST_COMMAND_FLAGS)
                     if result.err != nil {return result}
 
-                    result.err = manually_load_manifest_cli_flags(arguments, "COMMAND:")
+                    result.err = manually_load_manifest_cli_flags(arguments, utils.MANIFEST_COMMAND_KEY)
                     if result.err != nil {return result}
 
                     m = manifest.load_from_manifest()
@@ -58,10 +58,10 @@ fn command_line() -> utils.CommandLineResult {
                     result.err = verify_valid_argument(arguments[2], utils.MANIFEST_RUN_TYPE_FLAGS)
                     if result.err != nil {return result}
 
-                    result.err = manually_load_manifest_cli_flags(arguments, "COMMAND:")
+                    result.err = manually_load_manifest_cli_flags(arguments, utils.MANIFEST_COMMAND_KEY)
                     if result.err != nil {return result}
 
-                    result.err = manually_load_manifest_cli_flags(arguments, "RUN_TYPE:")
+                    result.err = manually_load_manifest_cli_flags(arguments, utils.MANIFEST_RUN_TYPE_KEY)
                     if result.err != nil {return result}
 
                     m = manifest.load_from_manifest()
@@ -103,7 +103,7 @@ fn verify_valid_argument(a string, type [string]) -> Error {
 fn manually_load_manifest_cli_flags(args [string], key string) -> Error {
     mut err Error = nil
     when key {
-        is "COMMAND:"{
+        is utils.MANIFEST_COMMAND_KEY{
             if is_valid_manifest_flag(args[1], utils.MANIFEST_COMMAND_FLAGS){
                 mut commandFlag string = args[1]
                 mut currVal, _ = manifest.get_value_from_key(key)
@@ -129,7 +129,7 @@ fn manually_load_manifest_cli_flags(args [string], key string) -> Error {
             }
         }
 
-        is "RUN_TYPE:" {
+        is utils.MANIFEST_RUN_TYPE_KEY {
             if is_valid_manifest_flag(args[2], utils.MANIFEST_RUN_TYPE_FLAGS){
                 mut runtTypeFlag string = args[2]
                 mut currVal, _ = manifest.get_value_from_key(key)
@@ -174,7 +174,7 @@ fn verify_valid_command(command string) -> Error {
 }
 
 fn set_command(&c string) -> utils.Command{
-    mut command utils.Command
+    mut command utils.Command = .NONE
     if c == "run"{command = .RUN}
     if c == "build"{command = .BUILD}
     if c == "watch"{command = .WATCH}
@@ -194,8 +194,6 @@ fn is_valid_manifest_flag(argument string, flags [string]) -> bool {
 
     return false
 }
-
-
 
 fn verify_file_extension(providedPath string) -> bool{
     mut ext = path.file_extension(providedPath)
@@ -235,6 +233,9 @@ fn execute_command(&p utils.Program) -> Error{
         is .WATCH{
             res = system("gray watch ${p.filePath}")
             if res != 0 {err = error(.UNABLE_TO_WATCH, errString)}
+        }
+        is .NONE {
+            err = error(.HOW_DID_YOU_GET_HERE, "You should not be seeing this?")
         }
     }
 

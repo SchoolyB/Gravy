@@ -7,10 +7,12 @@ fn create_manifest_file() -> Error {
     return append_manifest_keys_to_file()
 }
 
+#[discard]
 fn append_manifest_keys_to_file() -> Error {
     for_each k in {utils.MANIFEST_COMMAND_KEY, utils.MANIFEST_RUN_TYPE_KEY, utils.MANIFEST_PROGRAMS_KEY} {
         io.append_file(utils.MANIFEST_FILE_PATH, "${k}\t\n") or_return
     }
+
     return nil
 }
 
@@ -27,6 +29,7 @@ fn add_run_type(&m utils.Manifest, rT utils.RunType) -> utils.Manifest{
     return m
 }
 
+#[discard]
 fn assemble_manifest(programs [utils.Program], rT utils.RunType, comm string) -> utils.Manifest{
     mut m = new(utils.Manifest)^
 
@@ -38,7 +41,7 @@ fn assemble_manifest(programs [utils.Program], rT utils.RunType, comm string) ->
 }
 
 fn load_from_manifest() -> utils.Manifest {
-    mut commandValue, _ = get_value_from_key("COMMAND:")
+    mut commandValue, _ = get_value_from_key(utils.MANIFEST_COMMAND_KEY)
     mut runTypeValue, _ = get_value_from_key("RUN_TYPE:")
     mut programString, _ = get_value_from_key("PROGRAMS:")
 
@@ -58,7 +61,7 @@ fn load_from_manifest() -> utils.Manifest {
         }
     }
 
-    mut runType utils.RunType
+    mut runType utils.RunType = .NONE
     when runTypeValue {
         is "SEQUENTIAL"{runType = .SEQUENTIAL}
         is "CONCURRENT"{runType = .CONCURRENT}
@@ -68,26 +71,19 @@ fn load_from_manifest() -> utils.Manifest {
 }
 
 fn run(p utils.Program) -> Error {
-    mut _, err = os.exec("gray", {strings.trim(p.filePath)})
-    if err != nil { println("failed to run ${p.filePath}"); return err }
+    os.exec("gray", {strings.trim(p.filePath)}) or_return
     return nil
 }
 
-fn build(p utils.Program) -> Error{
-    mut _, err = os.exec("gray", {"${runtime.function_name()}", strings.trim(p.filePath)})
-    if err != nil {println("failed to compile ${p.filePath}");return err}
-
+fn build(p utils.Program) -> Error {
+    os.exec("gray", {"${runtime.function_name()}", strings.trim(p.filePath)}) or_return
     return nil
 }
 
-//TODO: Something to look into later on. When concurrent `gray watch` is running, Literally NOTHING is shown in console. Whereas standalone `gray watch` on files prints tons of info
-fn watch(p utils.Program) -> Error{
-    mut res, err = os.exec("gray", {"${runtime.function_name()}",strings.trim(p.filePath)})
-    if err != nil { println("failed to watch ${p.filePath}"); return err}
-    println(res.stdout)
+fn watch(p utils.Program) -> Error {
+    os.exec("gray", {"${runtime.function_name()}",strings.trim(p.filePath)}) or_return
     return nil
 }
-
 
 fn handle_sequential(m utils.Manifest, flag string = "") -> Error{
     println("Running all files from manifest")
@@ -101,7 +97,7 @@ fn handle_sequential(m utils.Manifest, flag string = "") -> Error{
     return nil
 }
 
-fn handle_concurrent(m utils.Manifest, fnRef func) -> Error{
+fn handle_concurrent(m utils.Manifest, fnRef func) -> Error {
     mut threadList [threads.Thread] = {}
     for i in range(0, len(m.programsList)){
         unsafe {
@@ -124,7 +120,6 @@ fn handle_concurrent(m utils.Manifest, fnRef func) -> Error{
 
     return nil
 }
-
 
 fn execute_from_manifest(m utils.Manifest) -> Error {
     mut execRes Error = nil
@@ -190,28 +185,21 @@ fn get_value_from_key(key string) -> (string, Error) {
 }
 
 fn update_value(key string, newValue string) -> Error {
-    err Error = nil
     mut lines, readErr = io.read_lines(utils.MANIFEST_FILE_PATH)
     if readErr != nil {return readErr}
-
 
     oldValue,  getValErr = get_value_from_key(key)
     if getValErr != nil {return getValErr}
 
-
     for i in range(0, len(lines)){
-        if strings.starts_with(lines[i], key){
-            mut lineIndex = i
-            mut newLine = strings.remove_suffix(lines[i], oldValue)
-            lines[i] = "${newLine}${newValue}"
-
-            _ , writeErr = io.write_file(utils.MANIFEST_FILE_PATH, "")
-            if writeErr != nil {return writeErr}
+        mut lineIndex = i
+        if strings.starts_with(lines[lineIndex], key){
+            mut newLine = strings.remove_suffix(lines[lineIndex], oldValue)
+            lines[lineIndex] = "${newLine}${newValue}"
+            io.write_file(utils.MANIFEST_FILE_PATH, "") or_return
             for_each line in lines {
-                _, appendErr = io.append_file(utils.MANIFEST_FILE_PATH, "${line}\n")
-                if appendErr != nil {return appendErr}
+                io.append_file(utils.MANIFEST_FILE_PATH, "${line}\n") or_return
             }
-
         }
     }
 
