@@ -1,57 +1,67 @@
-# Gravy
+<p align="center">
+  <img src="./gravy.png" alt="Gravy Logo" width="180" />
+</p>
 
-A build toolchain for the Grayscale programming language.
+<h1 align="center">Gravy</h1>
+
+<p align="center">
+  <strong>WIP</strong> | A lightweight build automation tool for Grayscale, written in Grayscale.
+</p>
+
+## Overview
+
+Gravy simplifies building, running, and watching Grayscale programs through a single CLI. Programs can be managed individually or collectively through a manifest file.
+
+## Features
+
+- Written entirely in Grayscale.
+- Sequential and concurrent program execution via threads.
 
 ## Getting Started
 
-### 1. Build Gravy
+### Prerequisites
+
+- [Grayscale compiler](https://github.com/grayscale-lang/grayscale)
+
+### Installation
+
+Clone the repository and build Gravy from source.
 
 ```sh
-gray build main.gray
-# or
-gray build main.gray -q all
+git clone https://github.com/SchoolyB/Gravy.git
+cd Gravy
 ```
 
-### 2. Run it
+## Usage
 
-Run a single file:
+### Individual Programs
 
 ```sh
-./main <command> <file.gray>
+./main build program.gray
+./main run program.gray
+./main watch program.gray
 ```
 
-Execute the manifest (`programs.manifest.gravy`) as it is provided
+### Manifest
+
+Gravy uses a `programs.manifest.gravy` file in the project root to manage multiple programs.
+
+```yaml
+COMMAND: run
+RUN_TYPE: CONCURRENT
+PROGRAMS: ./foo.gray, ./bar.gray, ./baz.gray
+```
+
+Execute the manifest as configured:
 
 ```sh
 ./main --manifest
 ```
 
-Provide
+### Configuration
 
-**Commands:** `run`, `build`, `watch`
-
-## Manifest
-
-Gravy reads `programs.manifest.gravy` from the project root:
-
-```
-COMMAND: run
-RUN_TYPE: CONCURRENT
-PROGRAMS: ./tests/foo.gray, ./tests/bar.grayscale, ./tests/baz.gray
-```
-
-> **Note:** The `-s`/`-c` flags are validated but not yet applied; for now the `RUN_TYPE` in the manifest decides how programs run.
-
-## Test Files
-
-The `tests/` directory has three sample programs that the default manifest runs:
-
-- `tests/foo.gray`
-- `tests/bar.grayscale`
-- `tests/baz.gray`
-
-Each one prints where it ran from (`here()`) and the current time (`time.now()`). Comparing the timestamps shows whether the programs ran one after another or at the same time.
-
-## Notes
-
-- To confirm that programs actually ran (or ran concurrently), add timing output to the programs themselves or to Gravy's manifest source, e.g. `time.now()`.
+| Field | Description |
+|---|---|
+| `COMMAND` | Operation to perform: `build`, `run`, or `watch`. |
+| `RUN_TYPE` | Execution mode: sequential or concurrent. |
+| `PROGRAMS` | Comma-separated paths to Grayscale source files. |
